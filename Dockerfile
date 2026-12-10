@@ -61,17 +61,18 @@ CMD ["/docker-entrypoint.sh"]
 
 FROM opend AS runtime-amd64
 
-FROM opend AS arm64-emulator
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    qemu-user-static \
-    && rm -rf /var/lib/apt/lists/*
+# Use a static QEMU user-mode emulator from tonistiigi/binfmt (QEMU 10.2.3,
+# musl-static) instead of Ubuntu 22.04's qemu-user-static 6.2.0, which leaks
+# host heap memory under long-running multithreaded OpenD workloads on arm64.
+FROM tonistiigi/binfmt:qemu-v10.2.3 AS arm64-emulator
 
 FROM opend AS runtime-arm64
 
-COPY --from=arm64-emulator /usr/bin/qemu-x86_64-static /usr/bin/qemu-x86_64-static
+COPY --from=arm64-emulator /usr/bin/qemu-x86_64 /usr/bin/qemu-x86_64-static
 COPY --from=amd64-runtime /x86_64-libs/ /usr/lib/x86_64-linux-gnu/
 COPY --from=amd64-runtime /x86_64-libs/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
+
+RUN /usr/bin/qemu-x86_64-static --version
 
 ENV OPEND_EMULATOR=/usr/bin/qemu-x86_64-static
 
